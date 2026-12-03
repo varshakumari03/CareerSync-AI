@@ -1,5 +1,4 @@
 
-
 const dns = require("dns");
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
@@ -12,58 +11,79 @@ const connectDB = require("./config/db");
 
 const app = express();
 
-
+// ------------------------------------
+// CORS CONFIGURATION
+// ------------------------------------
 
 const allowedOrigins = [
   "https://career-sync-ai-delta.vercel.app",
-  "https://career-sync-7r2glbkvi-career-sync-ai.vercel.app",
   "http://localhost:5173",
   ...(process.env.CLIENT_URL || "")
     .split(",")
-    .map(origin => origin.trim().replace(/\/$/, ""))
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean)
 ];
 
 const corsOptions = {
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    // Allow requests without an Origin header (e.g. server-to-server)
+    const isAllowedOrigin =
+      !origin ||
+      allowedOrigins.includes(origin);
+
+    // Allow Vercel preview deployments for this project
+    const isVercelPreview =
+      origin &&
+      /^https:\/\/career-sync-[a-z0-9-]+-career-sync-ai\.vercel\.app$/.test(
+        origin
+      );
+
+    if (isAllowedOrigin || isVercelPreview) {
       return callback(null, true);
     }
 
     console.log("Blocked CORS origin:", origin);
-    return callback(new Error("Origin not allowed by CORS"));
+    return callback(new Error("CORS origin not allowed"));
   },
+
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"]
 };
 
-// CORS must be before all API routes
+// CORS must be registered before API routes
 app.use(cors(corsOptions));
 
-// Parse JSON requests
+// ------------------------------------
+// MIDDLEWARE
+// ------------------------------------
+
 app.use(express.json({ limit: "1mb" }));
 
-
+// ------------------------------------
+// API ROUTES
+// ------------------------------------
 
 app.use(
   "/api/auth",
   rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 100
+    limit: 100,
+    standardHeaders: true,
+    legacyHeaders: false
   }),
   require("./routes/authRoutes")
 );
 
 app.use("/api/jobs", require("./routes/jobRoutes"));
 
-
+// ------------------------------------
+// BASIC ROUTES
+// ------------------------------------
 
 app.get("/", (req, res) => {
-  res.send("AI Job Tracker API is running");
+  res.status(200).send("CareerSync AI API is running");
 });
-
-
 
 app.get("/api/health", (req, res) => {
   res.status(200).json({
@@ -72,7 +92,20 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// ------------------------------------
+// 404 HANDLER
+// ------------------------------------
 
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "API route not found"
+  });
+});
+
+// ------------------------------------
+// GLOBAL ERROR HANDLER
+// ------------------------------------
 
 app.use((err, req, res, next) => {
   console.error("Server Error:", err.message);
@@ -84,26 +117,26 @@ app.use((err, req, res, next) => {
     });
   }
 
-  res.status(500).json({
+  return res.status(500).json({
     success: false,
     message: "Internal server error"
   });
 });
 
-
+// ------------------------------------
+// DATABASE + SERVER START
+// ------------------------------------
 
 const PORT = process.env.PORT || 5000;
 
 connectDB()
   .then(() => {
     app.listen(PORT, () => {
-      console.log(`Backend running on port ${PORT}`);
+      console.log(`CareerSync AI backend running on port ${PORT}`);
     });
   })
-  .catch(error => {
-    console.error(
-      "Database startup failed:",
-      error.message
-    );
+  .catch((error) => {
+    console.error("Database startup failed:", error.message);
     process.exit(1);
   });
+
